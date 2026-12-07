@@ -11,6 +11,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
+      // VRMs made by the henshin dashboard (tools/img2vrm.html, "カメラで動かす" -> /live?vrm=...)
+      "/henshin": {
+        target: process.env.HENSHIN_DASH ?? "http://163.221.174.199:8765",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/henshin/, ""),
+      },
     },
   },
   fmt: {},
