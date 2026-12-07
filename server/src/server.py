@@ -197,6 +197,15 @@ if __name__ == "__main__":
         "--port", type=int, default=8989, help="Port for HTTP server (default: 8989)"
     )
     parser.add_argument("--verbose", "-v", action="count")
+    parser.add_argument(
+        "--static",
+        help="serve this built web/dist too (one HTTPS port for page + pose: /api/offer, SPA routes -> index.html)",
+    )
+    parser.add_argument(
+        "--dash",
+        default=os.environ.get("HENSHIN_DASH", "http://127.0.0.1:8765"),
+        help="henshin dashboard for /henshin/* (VRMs made by img2vrm), as the vite dev proxy",
+    )
     args = parser.parse_args()
 
     log_level = logging.DEBUG if args.verbose else logging.INFO
@@ -209,7 +218,7 @@ if __name__ == "__main__":
     logging.getLogger("aiohttp.access").setLevel(log_level)
 
     if args.cert_file:
-        ssl_context = ssl.SSLContext()
+        ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ssl_context.load_cert_chain(args.cert_file, args.key_file)
     else:
         ssl_context = None
@@ -221,6 +230,32 @@ if __name__ == "__main__":
     app.on_shutdown.append(on_shutdown)
     app.router.add_route("OPTIONS", "/offer", preflight)
     app.router.add_post("/offer", offer)
+    if args.static:
+        import pathlib
+
+        import aiohttp
+
+        dist = pathlib.Path(args.static).resolve()
+        app.router.add_route("OPTIONS", "/api/offer", preflight)
+        app.router.add_post("/api/offer", offer)
+
+        async def henshin(request):
+            # same as the vite proxy: /henshin/<path> -> <dash>/<path> (a VRM made on the dashboard)
+            url = args.dash.rstrip("/") + "/" + request.match_info["tail"]
+            async with aiohttp.ClientSession() as s, s.get(url, params=request.query) as r:
+                body = await r.read()
+                return web.Response(
+                    body=body, status=r.status, content_type=r.content_type or "application/octet-stream"
+                )
+
+        async def spa(request):
+            f = (dist / request.match_info["tail"]).resolve()
+            if dist in f.parents and f.is_file():
+                return web.FileResponse(f)
+            return web.FileResponse(dist / "index.html")
+
+        app.router.add_get("/henshin/{tail:.*}", henshin)
+        app.router.add_get("/{tail:.*}", spa)
     web.run_app(
         app, host=args.host, port=args.port, ssl_context=ssl_context
     )
