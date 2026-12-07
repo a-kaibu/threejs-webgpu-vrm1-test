@@ -22,6 +22,7 @@ type Point = [number, number];
 type ModelBounds = { height: number; centerX: number; minY: number };
 
 const SCORE_THRESHOLD = 0.43;
+export const CAMERA_TARGET_Y = 1; // LiveCanvas OrbitControls target
 
 function angleBetween(a: Point, b: Point): number {
   return Math.atan2(a[1] - b[1], b[0] - a[0]);
@@ -72,7 +73,8 @@ function applyPlacement(
   const targetScale = MathUtils.clamp((bodyHeight * viewport.height) / bounds.height, 0.35, 2.5);
   const scale = MathUtils.damp(vrm.scene.scale.x, targetScale, 8, delta);
   const targetX = (anchor[0] - 0.5) * viewport.width - bounds.centerX * scale;
-  const targetY = (0.5 - anchor[1]) * viewport.height - bounds.minY * scale;
+  // the camera looks at the OrbitControls target (0, CAMERA_TARGET_Y, 0), so the screen centre is at that height, not at y = 0
+  const targetY = (0.5 - anchor[1]) * viewport.height + CAMERA_TARGET_Y - bounds.minY * scale;
 
   vrm.scene.scale.setScalar(scale);
   vrm.scene.position.x = MathUtils.damp(vrm.scene.position.x, targetX, 8, delta);
