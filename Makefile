@@ -45,3 +45,15 @@ down:
 
 logs:
 	@tail -f $(SERVER_LOG) $(WEB_LOG)
+
+# One HTTPS port for page + pose (no node at run time): build web/dist once, then the pose server serves it,
+# /api/offer and /henshin/* (VRMs from the henshin dashboard, HENSHIN_DASH). Self-signed cert made on first run.
+# hpc: tmux vrmlive -> https://<hpc>:8767/live?vrm=<dashboard VRM URL>
+SERVE_PORT ?= 8767
+.PHONY: build serve
+build:
+	cd web && pnpm install && pnpm exec vp build
+
+serve:
+	@mkdir -p server/certs; [ -f server/certs/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -keyout server/certs/key.pem -out server/certs/cert.pem -days 365 -subj /CN=vrm-live >/dev/null 2>&1
+	cd server && LD_LIBRARY_PATH=$(CUDA_LIB_DIR):$${LD_LIBRARY_PATH:-} uv run python src/server.py --port $(SERVE_PORT) --static ../web/dist --cert-file certs/cert.pem --key-file certs/key.pem
